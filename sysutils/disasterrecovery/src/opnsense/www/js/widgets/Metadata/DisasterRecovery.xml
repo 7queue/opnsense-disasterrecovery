@@ -1,0 +1,11 @@
+<metadata>
+    <disasterrecovery>
+        <filename>DisasterRecovery.js</filename>
+        <endpoints>
+            <endpoint>/api/disasterrecovery/service/status</endpoint>
+        </endpoints>
+        <translations>
+            <title>Disaster Recovery</title>
+        </translations>
+    </disasterrecovery>
+</metadata>
