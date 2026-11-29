@@ -1,0 +1,10 @@
+# OPNsense / FreeBSD build artifacts
+work/
+*.pkg
+*.txz
+
+# Backup and swap files
+*~
+*.swp
+*.bak
+.DS_Store

@@ -1,0 +1,20 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Deploy Disaster Recovery Plugin",
+      "type": "shell",
+      "command": "ssh opnsense-dev.k405.club 'mkdir -p /usr/plugins/sysutils/disasterrecovery' && rsync -avz --delete ${workspaceFolder}/sysutils/disasterrecovery/ opnsense-dev.k405.club:/usr/plugins/sysutils/disasterrecovery/ && ssh opnsense-dev.k405.club 'cd /usr/plugins/sysutils/disasterrecovery && sudo make upgrade'",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

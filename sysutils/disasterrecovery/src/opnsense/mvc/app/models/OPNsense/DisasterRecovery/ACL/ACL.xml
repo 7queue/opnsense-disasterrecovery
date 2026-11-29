@@ -1,0 +1,9 @@
+<acl>
+    <page-system-disasterrecovery>
+        <name>System: Disaster Recovery</name>
+        <patterns>
+            <pattern>ui/disasterrecovery/*</pattern>
+            <pattern>api/disasterrecovery/*</pattern>
+        </patterns>
+    </page-system-disasterrecovery>
+</acl>

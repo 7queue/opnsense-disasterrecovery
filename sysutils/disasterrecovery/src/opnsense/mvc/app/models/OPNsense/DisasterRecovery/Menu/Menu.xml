@@ -1,0 +1,5 @@
+<menu>
+    <System>
+        <DisasterRecovery VisibleName="Disaster Recovery" order="95" url="/ui/disasterrecovery" cssClass="fa fa-life-ring fa-fw"/>
+    </System>
+</menu>
