@@ -24,7 +24,7 @@
 1. Copy the compiled package (`os-disasterrecovery-devel-0.1.pkg`) to `/tmp/` on your OPNsense firewall.
 2. Install via `pkg` and reload `configd` and the Web GUI:
    ```sh
-   sudo pkg add /tmp/os-disasterrecovery-devel-0.1.pkg
+   sudo pkg add /tmp/os-disasterrecovery-devel-0.2.pkg
    sudo service configd restart
    sudo configctl webgui restart
    ```
