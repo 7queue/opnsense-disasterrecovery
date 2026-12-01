@@ -4,7 +4,7 @@
     {
       "label": "Deploy DisasterRecovery Plugin",
       "type": "shell",
-      "command": "ssh opnsense-dev.k405.club 'mkdir -p /usr/plugins/sysutils/disasterrecovery' && rsync -avz --delete --exclude='work/' ${workspaceFolder}/sysutils/disasterrecovery/ opnsense-dev.k405.club:/usr/plugins/sysutils/disasterrecovery/ && ssh opnsense-dev.k405.club 'cd /usr/plugins/sysutils/disasterrecovery && sudo make upgrade'",
+      "command": "ssh opnsense-dev.k405.club 'mkdir -p /usr/plugins/sysutils/disasterrecovery' && rsync -avz --delete --exclude='work/' --exclude='dist/' ${workspaceFolder}/sysutils/disasterrecovery/ opnsense-dev.k405.club:/usr/plugins/sysutils/disasterrecovery/ && ssh opnsense-dev.k405.club 'cd /usr/plugins/sysutils/disasterrecovery && sudo make upgrade'",
       "group": {
         "kind": "build",
         "isDefault": true

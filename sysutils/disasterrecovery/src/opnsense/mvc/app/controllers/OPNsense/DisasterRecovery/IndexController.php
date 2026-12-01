@@ -1,5 +1,7 @@
+<?php
 /*
- * Copyright (C) 2026 Steven Tiberius Queue & Gemini <7queue@gmail.com>
+ * Copyright (C) 2026 Steven Tiberius Queue <7queue@gmail.com>
+ * Co-developed with Gemini
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -23,8 +25,6 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  */
-
-<?php
 
 namespace OPNsense\DisasterRecovery;
 

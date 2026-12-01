@@ -1,0 +1,234 @@
+#!/bin/sh
+#
+# Copyright (C) 2026 Steven Tiberius Queue <7queue@gmail.com>
+# Co-developed with Gemini
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright
+#    notice, this list of conditions and the following disclaimer in the
+#    documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+# INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+# AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+# AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+# OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+#
+
+# Script Header & Core Helpers
+BACKTITLE="OPNsense ZFS Disaster Recovery & Failover Utility"
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Error: opnsense-disasterrecovery must be run as root." >&2
+    exit 1
+fi
+
+if ! command -v bsddialog >/dev/null 2>&1; then
+    echo "Error: bsddialog is not installed on this system." >&2
+    exit 1
+fi
+
+# JSON Query & Status Screen
+json_get() {
+    JSON_STR="$1"
+    KEY_PATH="$2"
+    php -r '
+        $data = json_decode($argv[1], true);
+        $keys = explode(".", $argv[2]);
+        foreach ($keys as $k) {
+            if (!is_array($data) || !array_key_exists($k, $data)) {
+                exit(0);
+            }
+            $data = $data[$k];
+        }
+        if (is_bool($data)) {
+            echo $data ? "true" : "false";
+        } elseif (is_scalar($data)) {
+            echo $data;
+        }
+    ' "$JSON_STR" "$KEY_PATH"
+}
+
+show_status() {
+    PROBE=$(configctl disasterrecovery status 2>/dev/null)
+    if [ -z "$PROBE" ]; then
+        bsddialog --backtitle "$BACKTITLE" --title "Error" \
+            --msgbox "Failed to query configd status. Is service configd running?" 8 60
+        return
+    fi
+
+    BOOT_POOL=$(json_get "$PROBE" "boot_pool")
+    FAILOVER=$(json_get "$PROBE" "failover_active")
+    BOOT_HEALTH=$(json_get "$PROBE" "boot_health")
+    BOOT_DISK=$(json_get "$PROBE" "boot_disk")
+    BACKUP_STATE=$(json_get "$PROBE" "backup_pool_state")
+    LAST_TIME=$(json_get "$PROBE" "last_run.last_run")
+    LAST_MODE=$(json_get "$PROBE" "last_run.mode")
+    LAST_MSG=$(json_get "$PROBE" "last_run.message")
+
+    MODE_LABEL="NORMAL MODE (Primary Boot: ${BOOT_POOL})"
+    if [ "$FAILOVER" = "true" ]; then
+        MODE_LABEL="*** FAILOVER MODE ACTIVE (Booted from ${BOOT_POOL}) ***"
+    fi
+
+    TEXT="Operating Mode : ${MODE_LABEL}\n"
+    TEXT="${TEXT}Active Pool    : ${BOOT_POOL} (${BOOT_HEALTH}) on ${BOOT_DISK}\n"
+    TEXT="${TEXT}Target Pool    : ${BACKUP_STATE}\n\n"
+    TEXT="${TEXT}Last Clone Run : ${LAST_TIME} [${LAST_MODE}]\n"
+    TEXT="${TEXT}Last Message   : ${LAST_MSG}"
+
+    bsddialog --backtitle "$BACKTITLE" --title "System & ZFS Pool Status" \
+        --msgbox "$TEXT" 14 76
+}
+
+# Target Drive Initialization Wizard
+init_target_wizard() {
+    PROBE=$(configctl disasterrecovery status 2>/dev/null)
+    if [ -z "$PROBE" ]; then
+        bsddialog --backtitle "$BACKTITLE" --title "Error" \
+            --msgbox "Unable to probe disks via configd." 7 50
+        return
+    fi
+
+    BOOT_POOL=$(json_get "$PROBE" "boot_pool")
+    TARGET_POOL="zroot_backup"
+    [ "$BOOT_POOL" = "zroot_backup" ] && TARGET_POOL="zroot"
+
+    DISK_ITEMS=$(php -r '
+        $data = json_decode($argv[1], true);
+        if (!empty($data["candidate_disks"])) {
+            foreach ($data["candidate_disks"] as $d) {
+                $dev = escapeshellarg($d["device"]);
+                $desc = escapeshellarg($d["description"] . " (" . $d["size"] . ")");
+                echo "$dev $desc ";
+            }
+        }
+    ' "$PROBE")
+
+    if [ -z "$DISK_ITEMS" ]; then
+        bsddialog --backtitle "$BACKTITLE" --title "No Target Drives Found" \
+            --msgbox "No eligible non-boot disks were detected.\nAttach a spare USB or NVMe drive and try again." 8 60
+        return
+    fi
+
+    SELECTED_DISK=$(eval "bsddialog --backtitle \"$BACKTITLE\" \
+        --title \"Step 1: Select Target Non-Boot Disk\" \
+        --menu \"Select the drive to format and provision as ${TARGET_POOL}:\" \
+        15 70 6 $DISK_ITEMS" 3>&1 1>&2 2>&3)
+    [ $? -ne 0 ] || [ -z "$SELECTED_DISK" ] && return
+
+    SWAP_CHOICE=$(bsddialog --backtitle "$BACKTITLE" \
+        --title "Step 2: Swap Partition Size" \
+        --menu "Select swap partition size for ${SELECTED_DISK}:" \
+        12 60 3 \
+        "none" "No Swap Partition" \
+        "2G"   "2 GB Swap Partition (Recommended)" \
+        "4G"   "4 GB Swap Partition" \
+        3>&1 1>&2 2>&3)
+    [ $? -ne 0 ] || [ -z "$SWAP_CHOICE" ] && return
+
+    CONFIRM=$(bsddialog --backtitle "$BACKTITLE" \
+        --title "DESTRUCTIVE WIPE WARNING" \
+        --inputbox "ALL DATA on /dev/${SELECTED_DISK} will be PERMANENTLY ERASED and formatted as ${TARGET_POOL}.\n\nType YES in all caps to proceed:" \
+        11 68 "" 3>&1 1>&2 2>&3)
+
+    if [ "$CONFIRM" != "YES" ]; then
+        bsddialog --backtitle "$BACKTITLE" --title "Aborted" \
+            --msgbox "Initialization cancelled. No changes were made." 7 56
+        return
+    fi
+
+    bsddialog --backtitle "$BACKTITLE" --title "Initializing Drive" \
+        --infobox "Partitioning /dev/${SELECTED_DISK} and creating ${TARGET_POOL}...\nPlease wait." 6 64
+
+    RESULT=$(configctl disasterrecovery init "$SELECTED_DISK" "$SWAP_CHOICE" 2>&1)
+    STATUS=$(json_get "$RESULT" "status")
+    MSG=$(json_get "$RESULT" "message")
+    [ -z "$MSG" ] && MSG="$RESULT"
+
+    if [ "$STATUS" = "ok" ]; then
+        bsddialog --backtitle "$BACKTITLE" --title "Initialization Complete" \
+            --msgbox "$MSG" 9 68
+    else
+        bsddialog --backtitle "$BACKTITLE" --title "Initialization Failed" \
+            --msgbox "Error: $MSG" 9 68
+    fi
+}
+
+# Clone / Failover Sync Runner & Main Menu Loop
+run_sync_clone() {
+    PROBE=$(configctl disasterrecovery status 2>/dev/null)
+    BOOT_POOL=$(json_get "$PROBE" "boot_pool")
+    TARGET_POOL="zroot_backup"
+    [ "$BOOT_POOL" = "zroot_backup" ] && TARGET_POOL="zroot"
+
+    bsddialog --backtitle "$BACKTITLE" \
+        --title "Confirm ZFS Boot-Pool Clone" \
+        --yesno "Clone active pool (${BOOT_POOL}) to target pool (${TARGET_POOL}) now?\n\nFirst runs perform a full recursive send; subsequent runs send incremental updates." \
+        10 68
+    [ $? -ne 0 ] && return
+
+    bsddialog --backtitle "$BACKTITLE" --title "Cloning ZFS Boot Pool" \
+        --infobox "Running recursive ZFS send/receive (${BOOT_POOL} -> ${TARGET_POOL})...\nDo not disconnect the target drive." 6 68
+
+    RESULT=$(configctl disasterrecovery sync 2>&1)
+    STATUS=$(json_get "$RESULT" "status")
+    MSG=$(json_get "$RESULT" "message")
+
+    if [ "$STATUS" = "ok" ]; then
+        MODE=$(json_get "$RESULT" "mode")
+        SNAP=$(json_get "$RESULT" "snapshot")
+        bsddialog --backtitle "$BACKTITLE" --title "Clone Completed" \
+            --msgbox "Successfully completed ${MODE} clone!\n\nSource   : ${BOOT_POOL}\nTarget   : ${TARGET_POOL}\nSnapshot : ${SNAP}" 11 66
+    else
+        [ -z "$MSG" ] && MSG="$RESULT"
+        bsddialog --backtitle "$BACKTITLE" --title "Clone Failed" \
+            --msgbox "Error: $MSG" 10 68
+    fi
+}
+
+while true; do
+    PROBE=$(configctl disasterrecovery status 2>/dev/null)
+    BOOT_POOL=$(json_get "$PROBE" "boot_pool")
+    FAILOVER=$(json_get "$PROBE" "failover_active")
+
+    if [ "$FAILOVER" = "true" ]; then
+        HEADER="MODE: FAILOVER ACTIVE (Booted from zroot_backup -> Restore to zroot)"
+        SYNC_LABEL="Clone zroot_backup to zroot Now (Failover Restore)"
+    else
+        HEADER="MODE: NORMAL (Active Pool: ${BOOT_POOL:-zroot} -> Target: zroot_backup)"
+        SYNC_LABEL="Clone zroot to zroot_backup Now"
+    fi
+
+    CHOICE=$(bsddialog --backtitle "$BACKTITLE" \
+        --title "OPNsense Disaster Recovery Console" \
+        --menu "${HEADER}\n\nSelect an operation:" \
+        15 74 4 \
+        "1" "View Pool Health & Backup Status" \
+        "2" "Initialize / Format Target Drive" \
+        "3" "${SYNC_LABEL}" \
+        "4" "Exit to Shell" \
+        3>&1 1>&2 2>&3)
+
+    [ $? -ne 0 ] && break
+
+    case "$CHOICE" in
+        1) show_status ;;
+        2) init_target_wizard ;;
+        3) run_sync_clone ;;
+        4) break ;;
+    esac
+done
+
+clear

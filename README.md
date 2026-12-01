@@ -14,6 +14,8 @@
 * **Automatic Snapshot Retention:** Automatically prunes local `@dr_*` snapshots beyond the most recent 3 generations to prevent pool bloat.
 * **Bidirectional Failover Recovery:** Automatically detects when the firewall has booted from `zroot_backup` (`Failover Mode Active`), displays a dashboard alert badge, and switches the UI workflow to **`Clone zroot_backup to zroot Now`** so you can restore onto a fresh replacement drive without a Live USB.
 * **Native Cron & Dashboard Integration:** Registers directly with **System > Settings > Cron** (`Run ZFS Disaster Recovery Boot Pool Clone`) and includes a **Lobby > Dashboard** status widget.
+- **Menu-Driven CLI Console Utility (`opnsense-disasterrecovery`):** Provides a native `bsddialog` terminal UI over SSH or serial console (`ttyu0`) for viewing pool health, initializing target drives, and executing clones or failover restorations when the Web GUI is unreachable.
+
 
 ---
 
@@ -49,9 +51,23 @@
 3. Install a new primary replacement drive, select it under **Target Non-Boot Disk**, click **Format & Initialize Target Drive** (which provisions it as `zroot`), and click the yellow **Clone zroot_backup to zroot Now** button.
 4. Shut down, remove the backup drive, and boot normally from your restored `zroot` drive.
 
+### 4. Command-Line Interface (CLI) Recovery Menu
+
+If the Web GUI is unavailable or you are connected via SSH or serial console (`ttyu0`), launch the interactive `bsddialog` console utility as `root`:
+
+```sh
+sudo opnsense-disasterrecovery
+```
+
+From the console menu, you can:
+1. **View Pool Health & Backup Status:** Check active boot pool health, Failover Mode state, target pool presence, and last clone history.
+2. **Initialize / Format Target Drive:** Interactively select an eligible non-boot disk, choose a swap partition size (`None`, `2G`, or `4G`), and confirm formatting with a `YES` safeguard.
+3. **Clone / Failover Restore Now:** Trigger a manual `zroot` to `zroot_backup` sync (or `zroot_backup` to `zroot` restoration when **Failover Mode Active** is detected).
+
 ---
 
 ## Authors & License
 
-* **Authors:** Steven Tiberius Queue & Gemini (`7queue@gmail.com`)
-* **License:** BSD 2-Clause (OPNsense Standard)
+- **Author:** Steven Tiberius Queue (<7queue@gmail.com>)
+- **Co-developed with:** Gemini
+- **License:** BSD 2-Clause (OPNsense Standard)

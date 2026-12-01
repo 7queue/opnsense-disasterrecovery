@@ -64,3 +64,20 @@ In the event of primary boot drive failure:
 3. Connect a new replacement primary disk, select it under **Target Non-Boot Disk**, and click **Format & Initialize Target Drive** (when booted in Failover Mode, the plugin automatically initializes the replacement disk as ``zroot``).
 4. Click **Clone zroot_backup to zroot Now** to replicate the running recovery system back onto the new ``zroot`` pool.
 5. Shut down the system, remove the ``zroot_backup`` drive for safekeeping, and boot normally from the restored ``zroot`` drive.
+
+Command-Line Interface (CLI)
+----------------------------
+
+For headless serial console recovery (``ttyu0``), SSH administration, or scenarios where the Web GUI is unavailable, **os-disasterrecovery** includes an interactive ``bsddialog`` console utility installed at ``/usr/local/sbin/opnsense-disasterrecovery``.
+
+Run the utility as ``root``:
+
+.. code-block:: sh
+
+   sudo opnsense-disasterrecovery
+
+The console menu wraps the same ``configd`` backend actions used by the Web GUI and supports:
+
+* **View Pool Health & Backup Status:** Displays active boot pool health, ``Failover Mode Active`` status, target pool state, and the most recent clone timestamp and mode.
+* **Initialize / Format Target Drive:** Lists eligible non-boot disks, prompts for a swap partition size (``None``, ``2G``, or ``4G``), and requires typing ``YES`` in all caps before partitioning.
+* **Clone / Failover Restore Now:** Executes a recursive ``zroot`` to ``zroot_backup`` sync—or automatically switches to restoring ``zroot_backup`` to ``zroot`` when booted in Failover Mode.
