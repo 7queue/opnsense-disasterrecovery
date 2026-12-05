@@ -1,0 +1,19 @@
+#!/bin/sh
+
+ROOT_DS=$(df -P / | awk 'NR==2 {print $1}')
+ROOT_POOL="${ROOT_DS%%/*}"
+
+if [ "$ROOT_POOL" = "zroot_backup" ]; then
+    # Failover Mode: mount all subordinate datasets on zroot_backup
+    for DS in $(zfs list -H -o name,mountpoint -r zroot_backup 2>/dev/null | awk '$2 != "none" && $2 != "-" && $2 != "/" {print $1}'); do
+        zfs mount "$DS" 2>/dev/null || true
+    done
+elif [ "$ROOT_POOL" = "zroot" ]; then
+    # Normal Mode: export zroot_backup if FreeBSD auto-imported it at boot
+    if zpool list -H -o name 2>/dev/null | grep -qx "zroot_backup"; then
+        for DS in $(zfs list -H -o name -r zroot_backup 2>/dev/null | sort -r); do
+            zfs unmount -f "$DS" 2>/dev/null || true
+        done
+        zpool export -f zroot_backup 2>/dev/null || true
+    fi
+fi

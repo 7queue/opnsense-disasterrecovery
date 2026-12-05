@@ -4,17 +4,80 @@
     {
       "label": "Deploy DisasterRecovery Plugin",
       "type": "shell",
-      "command": "ssh opnsense-dev.k405.club 'mkdir -p /usr/plugins/sysutils/disasterrecovery' && rsync -avz --delete --exclude='work/' --exclude='dist/' ${workspaceFolder}/sysutils/disasterrecovery/ opnsense-dev.k405.club:/usr/plugins/sysutils/disasterrecovery/ && ssh opnsense-dev.k405.club 'cd /usr/plugins/sysutils/disasterrecovery && sudo make upgrade'",
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      },
+      "command": "ssh ${input:targetDevelHost} 'mkdir -p /usr/plugins/sysutils/disasterrecovery' && rsync -avz --delete --exclude='work/' --exclude='dist/' ${workspaceFolder}/sysutils/disasterrecovery/ ${input:targetDevelHost}:/usr/plugins/sysutils/disasterrecovery/ && ssh ${input:targetDevelHost} 'cd /usr/plugins/sysutils/disasterrecovery && sudo make upgrade && sudo service configd restart'",
+      "group": "build",
       "presentation": {
-        "reveal": "silent",
+        "reveal": "always",
         "panel": "shared",
         "clear": true
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Build DisasterRecovery Package (.pkg)",
+      "type": "shell",
+      "command": "mkdir -p ${workspaceFolder}/dist && ssh ${input:targetDevelHost} 'mkdir -p /usr/plugins/sysutils/disasterrecovery' && rsync -avz --delete --exclude='work/' --exclude='dist/' ${workspaceFolder}/sysutils/disasterrecovery/ ${input:targetDevelHost}:/usr/plugins/sysutils/disasterrecovery/ && ssh ${input:targetDevelHost} 'cd /usr/plugins/sysutils/disasterrecovery && sudo rm -rf work && sudo make package' && rsync -avz '${input:targetDevelHost}:/usr/plugins/sysutils/disasterrecovery/work/pkg/os-disasterrecovery-devel-0.3.pkg' ${workspaceFolder}/dist/",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Install .pkg on Target Host",
+      "type": "shell",
+      "command": "rsync -avz ${workspaceFolder}/dist/os-disasterrecovery-devel-0.3.pkg ${input:targetDevelHost}:/tmp/ && ssh ${input:targetDevelHost} 'sudo pkg add -f /tmp/os-disasterrecovery-devel-0.3.pkg && sudo service configd restart && sudo configctl webgui restart'",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Clean Slate Reset on Target Host",
+      "type": "shell",
+      "command": "rsync -avz ${workspaceFolder}/tests/clean-slate.sh ${input:targetDevelHost}:/tmp/clean-slate.sh && ssh ${input:targetDevelHost} 'sudo sh /tmp/clean-slate.sh; RC=$?; rm -f /tmp/clean-slate.sh; exit $RC'",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Verify DisasterRecovery on Target Host",
+      "type": "shell",
+      "command": "rsync -avz ${workspaceFolder}/tests/verify_dr.sh ${input:targetDevelHost}:/tmp/verify_dr.sh && ssh ${input:targetDevelHost} 'sudo sh /tmp/verify_dr.sh ${input:targetDisk}; RC=$?; rm -f /tmp/verify_dr.sh; exit $RC'",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "targetDevelHost",
+      "type": "pickString",
+      "description": "Select target OPNsense development host",
+      "options": [
+        "opnsense-bios.k405.club",
+        "opnsense-uefi.k405.club"
+      ],
+      "default": "opnsense-bios.k405.club"
+    },
+    {
+      "id": "targetDisk",
+      "type": "promptString",
+      "description": "Target non-boot disk on target host (e.g., vtbd1, da0, nda0)",
+      "default": "vtbd1"
     }
   ]
 }

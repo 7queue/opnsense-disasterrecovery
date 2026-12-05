@@ -43,9 +43,12 @@ export default class DisasterRecovery extends BaseTableWidget {
 
         let lastRunText = 'Never';
         if (res.last_run && res.last_run.last_run !== 'Never') {
-            const runBadge = (res.last_run.status === 'ok')
-                ? '<span class="label label-success">OK</span>'
-                : '<span class="label label-danger">ERROR</span>';
+            let runBadge = '<span class="label label-danger">ERROR</span>';
+            if (res.last_run.status === 'ok') {
+                runBadge = '<span class="label label-success">OK</span>';
+            } else if (res.last_run.status === 'running') {
+                runBadge = '<span class="label label-info"><i class="fa fa-spinner fa-spin fa-fw"></i> RUNNING</span>';
+            }
             lastRunText = `${runBadge} ${res.last_run.last_run} (${res.last_run.mode})`;
         }
 

@@ -1,5 +1,7 @@
 # OPNsense / FreeBSD build artifacts
 dist/
+scratch/
+templates/
 work/
 *.pkg
 *.txz

@@ -45,7 +45,7 @@ Click **Clone zroot to zroot_backup Now** to create a timestamped recursive snap
 
 * **Initial Run:** Performs a full recursive stream (``zfs send -R``).
 * **Subsequent Runs:** Detects the latest common ``@dr_*`` snapshot and performs an incremental stream (``zfs send -RI``).
-* **Safety & Cleanup:** Verifies ``ONLINE`` health on both pools before transferring data, updates ``bootfs``, ``/etc/fstab``, and ``vfs.root.mountfrom`` on the target root dataset, prunes local ``@dr_*`` snapshots older than the last three generations, and exports ``zroot_backup`` so the drive can be safely disconnected.
+* **Safety & Cleanup:** Verifies ``ONLINE`` health on both pools before transferring data, updates ``bootfs``, ``/etc/fstab``, and ``vfs.root.mountfrom`` on the target root dataset, prunes ``@dr_*`` snapshots older than the last three generations on both source and target pools, and exports ``zroot_backup`` cleanly so the drive can be safely disconnected.
 
 Scheduled Backups (Cron)
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -81,3 +81,4 @@ The console menu wraps the same ``configd`` backend actions used by the Web GUI 
 * **View Pool Health & Backup Status:** Displays active boot pool health, ``Failover Mode Active`` status, target pool state, and the most recent clone timestamp and mode.
 * **Initialize / Format Target Drive:** Lists eligible non-boot disks, prompts for a swap partition size (``None``, ``2G``, or ``4G``), and requires typing ``YES`` in all caps before partitioning.
 * **Clone / Failover Restore Now:** Executes a recursive ``zroot`` to ``zroot_backup`` sync—or automatically switches to restoring ``zroot_backup`` to ``zroot`` when booted in Failover Mode.
+

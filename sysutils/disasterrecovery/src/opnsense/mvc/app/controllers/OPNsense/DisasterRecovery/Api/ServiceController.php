@@ -55,28 +55,93 @@ class ServiceController extends ApiControllerBase
             if (empty($disk)) {
                 return ['status' => 'error', 'message' => 'Target disk is required'];
             }
-            $backend = new Backend();
-            $response = trim((string)$backend->configdRun("disasterrecovery init {$disk} {$swap}"));
-            $decoded = json_decode($response, true);
-            if ($decoded === null) {
-                return ['status' => 'error', 'message' => 'Empty or invalid response from configd', 'raw' => $response];
+            if (!in_array($swap, ['none', '2G', '4G'], true)) {
+                return ['status' => 'error', 'message' => 'Invalid swap partition size'];
             }
-            return $decoded;
+
+            $backend = new Backend();
+            $curRaw = trim((string)$backend->configdRun('disasterrecovery init_status'));
+            $curDecoded = json_decode($curRaw, true);
+            if (is_array($curDecoded) && ($curDecoded['status'] ?? '') === 'running') {
+                return [
+                    'status' => 'running',
+                    'message' => $curDecoded['message'] ?? 'Target drive initialization is already in progress.'
+                ];
+            }
+
+            $response = trim((string)$backend->configdRun("disasterrecovery init {$disk} {$swap}"));
+            if ($response !== 'OK') {
+                return [
+                    'status' => 'error',
+                    'message' => 'Failed to start background initialization via configd',
+                    'raw' => $response
+                ];
+            }
+
+            return [
+                'status' => 'running',
+                'message' => "Started background initialization of /dev/{$disk} (swap={$swap})..."
+            ];
         }
         return ['status' => 'error', 'message' => 'POST required'];
+    }
+
+    public function initStatusAction()
+    {
+        $backend = new Backend();
+        $response = trim((string)$backend->configdRun('disasterrecovery init_status'));
+        if ($response === '') {
+            return ['status' => 'running', 'message' => 'Waiting for status update...'];
+        }
+        $decoded = json_decode($response, true);
+        if (!is_array($decoded)) {
+            return ['status' => 'error', 'message' => 'Invalid init status output', 'raw' => $response];
+        }
+        return $decoded;
     }
 
     public function syncAction()
     {
         if ($this->request->isPost()) {
             $backend = new Backend();
-            $response = trim((string)$backend->configdRun('disasterrecovery sync'));
-            $decoded = json_decode($response, true);
-            if ($decoded === null) {
-                return ['status' => 'error', 'message' => 'Empty or invalid response from configd', 'raw' => $response];
+
+            $curRaw = trim((string)$backend->configdRun('disasterrecovery sync_status'));
+            $curDecoded = json_decode($curRaw, true);
+            if (is_array($curDecoded) && ($curDecoded['status'] ?? '') === 'running') {
+                return [
+                    'status' => 'running',
+                    'message' => $curDecoded['message'] ?? 'ZFS boot pool synchronization is already in progress.'
+                ];
             }
-            return $decoded;
+
+            $response = trim((string)$backend->configdRun('disasterrecovery sync'));
+            if ($response !== 'OK') {
+                return [
+                    'status' => 'error',
+                    'message' => 'Failed to start background sync via configd',
+                    'raw' => $response
+                ];
+            }
+
+            return [
+                'status' => 'running',
+                'message' => 'Started ZFS boot pool synchronization in background.'
+            ];
         }
         return ['status' => 'error', 'message' => 'POST required'];
+    }
+
+    public function syncStatusAction()
+    {
+        $backend = new Backend();
+        $response = trim((string)$backend->configdRun('disasterrecovery sync_status'));
+        if ($response === '') {
+            return ['status' => 'running', 'message' => 'Waiting for sync status update...'];
+        }
+        $decoded = json_decode($response, true);
+        if (!is_array($decoded)) {
+            return ['status' => 'error', 'message' => 'Invalid sync status output', 'raw' => $response];
+        }
+        return $decoded;
     }
 }

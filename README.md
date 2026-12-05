@@ -1,5 +1,8 @@
 # os-disasterrecovery
 
+> **Development Status Warning (`v0.3-devel`)**
+> This plugin is currently in active development (`os-disasterrecovery-devel`). **Do not install or run this software in a production environment.** Initializing target drives performs destructive GPT partitioning, and background ZFS boot-pool replication is still undergoing active regression testing.
+
 **Disaster Recovery & Bootable ZFS Boot-Pool Cloning Utility for OPNsense**
 
 `os-disasterrecovery` is a native OPNsense plugin (`sysutils/disasterrecovery`) that provisions external USB/NVMe drives (or secondary internal disks) as standalone, bootable ZFS clones of your active OPNsense installation—complete with bidirectional failover restoration and scheduled incremental snapshots.
@@ -10,21 +13,23 @@
 
 * **Dual Legacy BIOS & UEFI Bootability:** Partitions target drives with GPT, a 512 KB `freebsd-boot` partition (`pmbr` + `gptzfsboot`), a 260 MB FAT32 `efi` partition (`BOOTX64.efi` + `loader.efi`), an optional `freebsd-swap` partition (`None`, `2G`, or `4G`), and a `freebsd-zfs` pool (`zroot_backup`).
 * **Size-Independent Recursive ZFS Cloning:** Uses `zfs send -R` for initial provisioning and `zfs send -RI` for fast incremental updates, allowing target disaster recovery drives to be larger or smaller than the primary boot drive (provided used data fits).
+* **Non-Blocking Background Operations:** Runs both target drive initialization and ZFS replication asynchronously via FreeBSD `daemon` with live progress polling in the Web GUI and CLI, preventing timeouts on slow USB-to-SATA or USB-NVMe enclosures.
 * **Pre-Flight ZFS Health Checks:** Verifies `ONLINE` pool health on both source and target pools prior to snapshot creation and replication, aborting safely if either pool is degraded or faulted.
-* **Automatic Snapshot Retention:** Automatically prunes local `@dr_*` snapshots beyond the most recent 3 generations to prevent pool bloat.
+* **Automatic Snapshot Retention:** Automatically prunes `@dr_*` snapshots beyond the most recent 3 generations on both source and target pools to prevent pool bloat.
 * **Bidirectional Failover Recovery:** Automatically detects when the firewall has booted from `zroot_backup` (`Failover Mode Active`), displays a dashboard alert badge, and switches the UI workflow to **`Clone zroot_backup to zroot Now`** so you can restore onto a fresh replacement drive without a Live USB.
 * **Native Cron & Dashboard Integration:** Registers directly with **System > Settings > Cron** (`Run ZFS Disaster Recovery Boot Pool Clone`) and includes a **Lobby > Dashboard** status widget.
-- **Menu-Driven CLI Console Utility (`opnsense-disasterrecovery`):** Provides a native `bsddialog` terminal UI over SSH or serial console (`ttyu0`) for viewing pool health, initializing target drives, and executing clones or failover restorations when the Web GUI is unreachable.
-
+* **Menu-Driven CLI Console Utility (`opnsense-disasterrecovery`):** Provides a native `bsddialog` terminal UI over SSH or serial console (`ttyu0`) for viewing pool health, initializing target drives, and executing clones or failover restorations when the Web GUI is unreachable.
 
 ---
 
 ## Installation (Manual `.pkg`)
 
-1. Copy the compiled package (`os-disasterrecovery-devel-0.1.pkg`) to `/tmp/` on your OPNsense firewall.
+> **Building from Source:** If you are compiling the `.pkg` from this repository on an OPNsense build host, see [`BUILD.md`](BUILD.md) for prerequisites and `make package` instructions.
+
+1. Copy the compiled package (`os-disasterrecovery-devel-0.3.pkg`) to `/tmp/` on your OPNsense firewall.
 2. Install via `pkg` and reload `configd` and the Web GUI:
    ```sh
-   sudo pkg add /tmp/os-disasterrecovery-devel-0.2.pkg
+   sudo pkg add /tmp/os-disasterrecovery-devel-0.3.pkg
    sudo service configd restart
    sudo configctl webgui restart
    ```
@@ -53,11 +58,15 @@
 
 ### 4. Command-Line Interface (CLI) Recovery Menu
 
-If the Web GUI is unavailable or you are connected via SSH or serial console (`ttyu0`), launch the interactive `bsddialog` console utility as `root`:
+If the Web GUI is unavailable or you are accessing via SSH or serial console (`ttyu0`), choose **Option 8 (Shell)** from the OPNsense root console menu and run the interactive `bsddialog` utility:
 
 ```sh
 sudo opnsense-disasterrecovery
 ```
+
+*(Note: Because the OPNsense root menu is static, plugin utilities are accessed via **Option 8 (Shell)**.)*
+
+From the console shell, you can manage pool health, format target drives, and execute manual clones or failover restorations.
 
 From the console menu, you can:
 1. **View Pool Health & Backup Status:** Check active boot pool health, Failover Mode state, target pool presence, and last clone history.
@@ -65,6 +74,16 @@ From the console menu, you can:
 3. **Clone / Failover Restore Now:** Trigger a manual `zroot` to `zroot_backup` sync (or `zroot_backup` to `zroot` restoration when **Failover Mode Active** is detected).
 
 ---
+
+### 5. Post-Clone & Failover Verification Script (`tests/verify_dr.sh`)
+
+To verify GPT partition labels, EFI bootloaders, `autotrim` settings, `bootfs` configuration, `/etc/fstab`, and `loader.conf.local` after initializing or cloning a drive on test hardware, run the standalone verification script as `root`:
+
+```sh
+sudo sh tests/verify_dr.sh <target_disk>
+```
+
+For example, pass `da0` when validating a USB backup drive in Normal Mode, or `nda0` when validating a restored internal NVMe drive in Failover Mode. The script inspects the target pool read-only and exports it cleanly upon exit.
 
 ## Authors & License
 
